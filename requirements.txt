@@ -1,0 +1,7 @@
+langchain_openai
+langchain
+langgraph
+dotenv
+langchain-google-genai
+requests_oauthlib
+requests

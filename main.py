@@ -16,7 +16,14 @@ llm = ChatGoogleGenerativeAI(
     model="gemini-2.0-flash-lite",
     google_api_key=os.getenv("GEMINI_API_KEY"),
     temperature=0.7,
-    max_output_tokens=600,
+    max_output_tokens=600,  # Increased for longer LinkedIn posts
+)
+
+creative_llm = ChatGoogleGenerativeAI(
+    model="gemini-2.0-flash-lite",
+    google_api_key=os.getenv("GEMINI_API_KEY"),
+    temperature=1,
+    max_output_tokens=200,  
 )
 
 parser = StrOutputParser()
@@ -118,11 +125,21 @@ def gen_topic(state: LLMState):
         - **CRITICAL: Generate completely different topics each time** - avoid repeating themes like "Backend Bottleneck" or similar phrases.
         - **Rotate through different specialties**: Don't focus only on backend. Mix in frontend, automation, AI, career advice, etc.
         - **Be creative and diverse** - surprise with unexpected angles and combinations.
+        - Keep it <= 200 tokens
         """)
     ])
     
-    chain = prompt | llm | parser
-
+    user_choice = input("Do you want to provide your own topic? (Yes/No): ")
+    if user_choice.strip().lower() == "yes":
+        user_topic = input("Please enter your topic: ").strip()
+        if user_topic:
+            print("\n\n" + "-"*10 + "Topic Selected" + "-"*10 + "\n")
+            return {'topic': user_topic, 'human_approved': True}
+        else:
+            print("No topic entered. Generating a topic instead...\n")
+            # fall through to generation below
+    
+    chain = prompt | creative_llm | parser
     response = chain.invoke({
         "specialities" : specialities
     })
@@ -138,8 +155,8 @@ def gen_topic(state: LLMState):
         else:
             return gen_topic(state)
     else: 
-        return print("Error Generating Topic")  
-    
+        print("Error Generating Topic")
+        return None
 # state = LLMState()
 # result = gen_topic(state)
 # print(result)
@@ -173,14 +190,7 @@ def gen_linkedin(state: LLMState):
         """)
     ])
     
-    creative_llm = ChatGoogleGenerativeAI(
-        model="gemini-2.0-flash-lite",
-        google_api_key=os.getenv("GEMINI_API_KEY"),
-        temperature=1.0,  # Higher temperature for more variety
-        max_output_tokens=200,
-    )
-    
-    chain = prompt | creative_llm | parser
+    chain = prompt | llm | parser
 
     response = chain.invoke({
         "topic" : topic
@@ -269,16 +279,21 @@ def validate_tweet(tweet: str):
 def analyze_tweet(state: LLMState):
     tweet = state["twitter_post_draft"]  # Use the actual draft from state
     
+    print(f"🐦 Analyzing Twitter post (iteration {state['twitter_iterations'] + 1}):")
+    
     # Use the shared validation function
     approval_status = validate_tweet(tweet)
+    print(f"Twitter validation result: {approval_status}")
     
     if approval_status == "Approved":
+        print("✅ Twitter post approved!")
         # Return state updates when approved
         return {
             "twitter_post_final": tweet,
             "twitter_post_approved": True
         }
     else:
+        print(f"❌ Twitter post rejected (attempt {state['twitter_iterations'] + 1}/{state['total_twitter_iterations']})")
         # Return state updates when not approved
         return {
             "twitter_iterations": state["twitter_iterations"] + 1,
@@ -313,6 +328,7 @@ def validate_linkedin_post(post: str):
         - Emojis: only if relevant, not overused.
         - Length <= 600 tokens.
         - Ensure the post is complete and does not end with an incomplete sentence or unfinished thought.
+        - Make sure the post is complete.
         
         Post to validate:
         {post}
@@ -329,17 +345,22 @@ def validate_linkedin_post(post: str):
 
 def analyze_linkedin(state: LLMState):
     post = state["linkedin_post_draft"]  # Use the actual draft from state
+    
+    print(f"📝 Analyzing LinkedIn post (iteration {state['linkedin_iterations'] + 1}):")
 
     # Use the shared validation function
     approval_status = validate_linkedin_post(post)
+    print(f"LinkedIn validation result: {approval_status}")
     
     if approval_status == "Approved":
+        print("✅ LinkedIn post approved!")
         # Return state updates when approved
         return {
             "linkedin_post_final": post,
             "linkedin_post_approved": True
         }
     else:
+        print(f"❌ LinkedIn post rejected (attempt {state['linkedin_iterations'] + 1}/{state['total_linkedin_iterations']})")
         # Return state updates when not approved
         return {
             "linkedin_iterations": state["linkedin_iterations"] + 1
@@ -360,32 +381,54 @@ def linkedin_approval_condition(state: LLMState):
 # print(result)
 
 def post_linkedin(state: LLMState):
-    post = state["linkedin_post_final"]
+    # Check if we have a final post (might be empty if validation failed)
+    post = state.get("linkedin_post_final", "")
+    if not post:
+        print("❌ LinkedIn: No final post to publish (validation failed)")
+        return {"linkedin_posted": False}
+    
+    print("🔗 Attempting LinkedIn post...")
     response = linkedin(post)
     if response == 201:
         return {"linkedin_posted" : True}
     else:
-        print("Error posting post on Linkedin: ", response)
+        print("❌ Error posting post on LinkedIn: ", response)
         return {"linkedin_posted" : False}
     
 def post_tweet(state: LLMState):
-    post = state["twitter_post_final"]
+    # Check if we have a final post (might be empty if validation failed)
+    post = state.get("twitter_post_final", "")
+    if not post:
+        print("❌ Twitter: No final post to publish (validation failed)")
+        return {"twitter_posted": False}
+    
+    print("🐦 Attempting Twitter post...")
     response = twitter(post)
     if response == 201:
+        print("✅ Twitter post successful!")
         return {"twitter_posted" : True}
+    elif response == 429:
+        print("❌ Twitter rate limit hit - marking as failed")
+        return {"twitter_posted" : False}
     else:
-        print("Error posting post on twitter: ", response)
+        print("❌ Error posting post on twitter: ", response)
         return {"twitter_posted" : False}
     
 def confirm_post(state: LLMState):
-    if state["linkedin_posted"] and state["twitter_posted"]:
+    linkedin_status = state["linkedin_posted"]
+    twitter_status = state["twitter_posted"]
+    
+    if linkedin_status and twitter_status:
         msg = "Both posts successfully published 🚀"
-    elif state["linkedin_posted"]:
-        msg = "Only LinkedIn post succeeded"
-    elif state["twitter_posted"]:
-        msg = "Only Twitter post succeeded"
+    elif linkedin_status:
+        msg = "Only LinkedIn post succeeded ✅"
+    elif twitter_status:
+        msg = "Only Twitter post succeeded ✅"
     else:
         msg = "Both posts failed ❌"
+    
+    # Add debug info
+    print(f"Final status - LinkedIn: {linkedin_status}, Twitter: {twitter_status}")
     return {"confirmation_message": msg}
 
 # Making Graph
@@ -406,14 +449,15 @@ graph.add_edge(START, "gen_topic")
 graph.add_edge("gen_topic", "gen_linkedin")
 graph.add_edge("gen_topic", "gen_tweet")
 
-# LinkedIn flow: gen_linkedin -> analyze_linkedin -> (approved: post_linkedin | not approved: gen_linkedin)
+# LinkedIn flow: gen_linkedin -> analyze_linkedin -> (approved: post_linkedin | not approved: gen_linkedin | failed: confirm)
 graph.add_edge("gen_linkedin", "analyze_linkedin")
 graph.add_conditional_edges("analyze_linkedin", linkedin_approval_condition, {"Approved": "post_linkedin", "Not Approved": "gen_linkedin", "Failed" : "confirm"})
 
-# Twitter flow: gen_tweet -> analyze_tweet -> (approved: post_tweet | not approved: gen_tweet)
+# Twitter flow: gen_tweet -> analyze_tweet -> (approved: post_tweet | not approved: gen_tweet | failed: confirm)
 graph.add_edge("gen_tweet", "analyze_tweet")
 graph.add_conditional_edges("analyze_tweet", tweet_approval_condition, {"Approved": "post_tweet", "Not Approved": "gen_tweet", "Failed" : "confirm"})
 
+# Both successful posts go to confirm
 graph.add_edge("post_linkedin", "confirm")
 graph.add_edge("post_tweet", "confirm")
 graph.add_edge("confirm", END)
@@ -424,7 +468,7 @@ workflow = graph.compile()
 def main():
     initial_state = create_initial_state()
     result = workflow.invoke(initial_state)
-    print(result)
+    print(result['confirmation_message'])
 
 if __name__ == "__main__":
     main()

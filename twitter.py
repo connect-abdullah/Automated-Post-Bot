@@ -40,7 +40,7 @@ def twitter(post: str):
         response = requests.post(url, auth=auth, json=payload)
         
         # If that fails with 403, try without share_with_followers
-        if response.status_code == 403:
+        if response.status_code == 403 or response.status_code == 429:
             print("⚠️ Failed with followers, trying community-only...")
             payload = {
                 "text": post,
@@ -62,6 +62,7 @@ def twitter(post: str):
         return response.status_code
     elif response.status_code == 429:
         print(f"❌ Twitter Error: Too Many Requests: {response.status_code}, {response.text}")
+        print("⏳ Rate limit exceeded. Please wait 15 minutes before trying again.")
         return response.status_code
     else:
         print(f"❌ Failed to post: {response.status_code}, {response.text}")

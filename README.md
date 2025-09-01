@@ -202,15 +202,20 @@ ChatBot-LangGraph/
    - Verify access tokens are valid
    - Ensure app has read/write permissions
 
-2. **Topic Repetition**
+2. **429 Rate Limit Errors**
+   - Twitter API has posting limits (300 tweets per 15 minutes)
+   - Wait 15 minutes before trying again
+   - Consider upgrading to higher API tier for increased limits
+
+3. **Topic Repetition**
    - AI generates similar topics due to low temperature
    - Restart the script for fresh context
 
-3. **Validation Failures**
+4. **Validation Failures**
    - Content doesn't meet platform guidelines
    - Bot will retry up to 5 times per platform
 
-4. **Module Not Found**
+5. **Module Not Found**
    - Ensure virtual environment is activated
    - Run `pip install -r requirements.txt`
 

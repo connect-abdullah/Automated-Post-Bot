@@ -299,7 +299,7 @@ def gen_linkedin(state: LLMState):
 
         Critical Rules:
         - Start directly with the headline (no draft-intro text, no "LinkedIn Post:" prefix).
-        - The first headline must be eye-catching enough to stop a scrolling user.
+        - The first headline must be eye-catching enough to stop a scrolling user and also bold using Unicode bold.
         - Do NOT use ** for bolding. Only use real bold text by converting to Unicode bold (𝗟𝗶𝗸𝗲 𝗧𝗵𝗶𝘀), not markdown (**like this**). If you see any text using **like this**, convert it to Unicode bold. This applies to all headings, subheadings, and bullet points.
         - Use ONLY "->" for bullet points. Do not use *, -, or any other bullet style.
         - Keep paragraphs short with clear line breaks.
@@ -311,10 +311,11 @@ def gen_linkedin(state: LLMState):
         - Include specific examples, technologies, or frameworks when possible.
         - Keep it concise — don't stretch unnecessarily.
         - Keep it <= 600 tokens.
+        - Don't use ** for bolding
         - Don't use hashtags more than 2. If using 2, use only tech-related hashtags.
         - DO NOT include any prefixes like "LinkedIn Post:" or similar labels.
         - Ensure the post is complete and does not end with an incomplete sentence or unfinished thought.
-        - MUST be relevant to software development, technology, or programming industry.
+        - MUST be relevant to software development, technology, AI Industry or programming industry.
         """)
     ])
     
@@ -465,6 +466,7 @@ def validate_linkedin_post(post: str):
         - Must be relevant to developers, engineers, or tech professionals
         - Should NOT be about generic topics like "creativity" unless specifically tied to coding/development
         - Should include actionable insights for tech professionals
+        - Don't use ** for bolding
         
         Post to validate:
         {post}
